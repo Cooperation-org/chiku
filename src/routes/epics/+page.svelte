@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { page } from '$app/stores';
+	import { goto } from '$app/navigation';
 	import { canEdit } from '$lib/stores/permissions';
 	import { currentProject } from '$lib/stores/project';
 	import Avatar from '$lib/components/Avatar.svelte';
@@ -14,7 +16,20 @@
 
 	// Modal state
 	let showCreateModal = false;
-	let selectedEpic: Epic | null = null;
+
+	// The open epic is whatever ?epic= says, so an epic can be shared as one link
+	// (survives the SSO round trip like ?story=) and navigating away closes it.
+	$: epicParam = $page.url.searchParams.get('epic');
+	$: selectedEpic = epicParam
+		? epics.find(ep => ep.ref === parseInt(epicParam)) ?? null
+		: null;
+
+	function openEpic(ref: number | null) {
+		const url = new URL($page.url);
+		if (ref === null) url.searchParams.delete('epic');
+		else url.searchParams.set('epic', String(ref));
+		goto(`${url.pathname}${url.search}`, { replaceState: true, noScroll: true, keepFocus: true });
+	}
 
 	// Reload when project changes
 	$: if ($currentProject) {
@@ -43,12 +58,11 @@
 
 	function handleEpicUpdate(e: CustomEvent<Epic>) {
 		epics = epics.map(ep => ep.id === e.detail.id ? e.detail : ep);
-		selectedEpic = e.detail;
 	}
 
 	function handleEpicDelete(e: CustomEvent<number>) {
 		epics = epics.filter(ep => ep.id !== e.detail);
-		selectedEpic = null;
+		openEpic(null);
 	}
 
 	function getProgress(epic: Epic): number {
@@ -116,7 +130,7 @@
 		{:else}
 			<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 				{#each epics as epic (epic.id)}
-					<div class="bg-surface-2 rounded-lg border border-border hover:border-zinc-600 transition-colors cursor-pointer group" on:click={() => selectedEpic = epic}>
+					<div class="bg-surface-2 rounded-lg border border-border hover:border-zinc-600 transition-colors cursor-pointer group" on:click={() => openEpic(epic.ref)}>
 						<!-- Epic header with color bar -->
 						<div class="h-1 rounded-t-lg" style="background-color: {epic.color}"></div>
 
@@ -196,7 +210,7 @@
 {#if selectedEpic}
 	<EpicModal
 		epic={selectedEpic}
-		on:close={() => selectedEpic = null}
+		on:close={() => openEpic(null)}
 		on:update={handleEpicUpdate}
 		on:delete={handleEpicDelete}
 	/>
