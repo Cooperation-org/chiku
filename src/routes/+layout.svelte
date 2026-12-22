@@ -14,6 +14,7 @@
 	import ProfileModal from '$lib/components/ProfileModal.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import CohortNav from '$lib/components/CohortNav.svelte';
+	import SiteNav from '$lib/components/SiteNav.svelte';
 	import type { Project, UserStoryStatus } from '$lib/api/types';
 
 	let projects: Project[] = [];
@@ -491,6 +492,7 @@
 	</div>
 {:else if $auth.isAuthenticated || visitorProject}
 	<CohortNav org={$currentProject?.slug || urlSlug} />
+	<SiteNav />
 	<div class="min-h-[calc(100vh-32px)] bg-surface-0 flex">
 		<!-- Sidebar -->
 		<aside class="w-56 bg-surface-1 border-r border-border flex flex-col">
