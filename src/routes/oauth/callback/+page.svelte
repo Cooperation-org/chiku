@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/stores/auth';
-	import { consumeReturnTo } from '$lib/auth/returnTo';
+	import { consumeReturnTo, rememberLinkedTrustUser } from '$lib/auth/returnTo';
 	import { consumeRelayTarget } from '$lib/auth/relayTarget';
 
 	function fail(message: string) {
@@ -43,6 +43,7 @@
 				auth_token: authToken,
 				refresh: refresh || undefined
 			} as any);
+			rememberLinkedTrustUser();
 
 			// SSO relay (a partner app sent us here to sign in and bounce back):
 			// return to that allowlisted external origin. A full-page nav is used

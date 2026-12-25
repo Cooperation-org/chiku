@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest';
-import { sanitizeReturnTo, saveReturnTo, consumeReturnTo } from '$lib/auth/returnTo';
+import {
+	sanitizeReturnTo,
+	saveReturnTo,
+	consumeReturnTo,
+	signInAgain,
+	rememberLinkedTrustUser,
+	forgetLinkedTrustUser
+} from '$lib/auth/returnTo';
 
 describe('sanitizeReturnTo', () => {
 	it('accepts same-app absolute paths with query', () => {
@@ -57,5 +64,39 @@ describe('saveReturnTo / consumeReturnTo', () => {
 	it('sanitizes on read, so a tampered stored value cannot redirect off-app', () => {
 		sessionStorage.setItem('marten_return_to', 'https://evil.example/');
 		expect(consumeReturnTo()).toBeNull();
+	});
+});
+
+describe('signInAgain', () => {
+	beforeEach(() => {
+		sessionStorage.clear();
+		localStorage.clear();
+	});
+
+	it('goes to the login page for someone who has not used LinkedTrust, keeping the page', () => {
+		const loc = { href: '' };
+		const go = (u: string) => (loc.href = u);
+		signInAgain('/p/vc/board?story=90', '/login', go);
+		expect(loc.href).toBe('/login');
+		expect(consumeReturnTo()).toBe('/p/vc/board?story=90');
+	});
+
+	it('goes straight through LinkedTrust once, then to the login page if that came back signed out', () => {
+		const loc = { href: '' };
+		const go = (u: string) => (loc.href = u);
+		rememberLinkedTrustUser();
+		signInAgain('/p/vc/board?story=90', '/login', go);
+		expect(loc.href).toMatch(/\/auth\/linkedtrust\/redirect$/);
+		signInAgain('/p/vc/board?story=90', '/login', go);
+		expect(loc.href).toBe('/login');
+	});
+
+	it('after sign-out, does not sign in silently', () => {
+		const loc = { href: '' };
+		const go = (u: string) => (loc.href = u);
+		rememberLinkedTrustUser();
+		forgetLinkedTrustUser();
+		signInAgain('/tasks', '/login', go);
+		expect(loc.href).toBe('/login');
 	});
 });

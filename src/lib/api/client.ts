@@ -1,6 +1,9 @@
 // Taiga API client with auth handling and automatic token refresh
 
 // Use env variable in production, proxy in dev
+import { base } from '$app/paths';
+import { signInAgain } from '$lib/auth/returnTo';
+
 const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
 
 /**
@@ -86,6 +89,8 @@ class TaigaClient {
 				const data = await response.json();
 				if (data.auth_token) {
 					this.setToken(data.auth_token);
+					// Taiga may rotate the refresh token; keep the new one.
+					if (data.refresh) this.setRefreshToken(data.refresh);
 					return true;
 				}
 				return false;
@@ -146,15 +151,18 @@ class TaigaClient {
 			headers
 		});
 
-		// Handle 401 - try to refresh token and retry once
-		if (response.status === 401 && !_isRetry && this.refreshToken) {
+		// Handle 401 on a signed-in request: refresh and retry once; if the
+		// session is gone, sign in again and come back to this same page.
+		if (response.status === 401 && !_isRetry && this.token) {
 			const refreshed = await this.tryRefreshToken();
 			if (refreshed) {
 				return this.request<T>(endpoint, { ...options, _isRetry: true });
 			}
-			// Refresh failed - redirect to login
+			this.clearToken();
 			if (typeof window !== 'undefined') {
-				window.location.href = '/login';
+				localStorage.removeItem('taiga_user');
+				const here = window.location.pathname + window.location.search;
+				signInAgain(here, `${base}/login`);
 			}
 		}
 

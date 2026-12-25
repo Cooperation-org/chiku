@@ -6,7 +6,7 @@
 	import { DEMO_SLUG } from '$lib/demo';
 	import { page } from '$app/stores';
 	import { auth } from '$lib/stores/auth';
-	import { saveReturnTo } from '$lib/auth/returnTo';
+	import { saveReturnTo, signInAgain, forgetLinkedTrustUser } from '$lib/auth/returnTo';
 	import { currentProject } from '$lib/stores/project';
 	import { getProjects, getProjectBySlug, archiveProject, unarchiveProject, isArchived, createProject, updateProject, deleteProject, reorderProjects } from '$lib/api/projects';
 	import { getStatuses, createStatus, deleteStatus } from '$lib/api/statuses';
@@ -82,10 +82,7 @@
 	async function openAsVisitor(slug: string | null) {
 		if (slug && slug === visitorProject?.slug) return;
 		if (slug && slug === visitorSlugTried) return;
-		const toLogin = () => {
-			saveReturnTo($page.url.pathname + $page.url.search);
-			goto(`${base}/login`);
-		};
+		const toLogin = () => signInAgain($page.url.pathname + $page.url.search, `${base}/login`);
 		if (!slug || !demoBoards.includes(slug)) return toLogin();
 		visitorSlugTried = slug;
 		try {
@@ -148,6 +145,7 @@
 	}
 
 	function handleLogout() {
+		forgetLinkedTrustUser();
 		auth.logout();
 		goto(`${base}/login`);
 	}
