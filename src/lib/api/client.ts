@@ -1,7 +1,6 @@
 // Taiga API client with auth handling and automatic token refresh
 
 // Use env variable in production, proxy in dev
-import { base } from '$app/paths';
 import { signInAgain } from '$lib/auth/returnTo';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
@@ -32,6 +31,8 @@ class TaigaClient {
 	private token: string | null = null;
 	private refreshToken: string | null = null;
 	private refreshPromise: Promise<boolean> | null = null;
+	/** The app's login page, with the base path it is served under (set by the layout). */
+	loginPath = '/login';
 
 	constructor() {
 		if (typeof window !== 'undefined') {
@@ -162,7 +163,7 @@ class TaigaClient {
 			if (typeof window !== 'undefined') {
 				localStorage.removeItem('taiga_user');
 				const here = window.location.pathname + window.location.search;
-				signInAgain(here, `${base}/login`);
+				signInAgain(here, this.loginPath);
 			}
 		}
 

@@ -16,6 +16,7 @@
 	import CohortNav from '$lib/components/CohortNav.svelte';
 	import SiteNav from '$lib/components/SiteNav.svelte';
 	import type { Project, UserStoryStatus } from '$lib/api/types';
+	import { api } from '$lib/api/client';
 
 	let projects: Project[] = [];
 	let showArchived = false;
@@ -46,6 +47,7 @@
 	let isDeleting = false;
 
 	onMount(() => {
+		api.loginPath = `${base}/login`;
 		auth.init();
 	});
 
