@@ -2,7 +2,7 @@
 	import { createEventDispatcher, onMount, tick } from 'svelte';
 	import type { UserStory, UserStoryStatus, User } from '$lib/api/types';
 	import { updateUserStory, getUserStory, moveUserStory, getUserStoryStatuses } from '$lib/api/userstories';
-	import { getStoryComments } from '$lib/api/comments';
+	import { getStoryComments, editStoryComment } from '$lib/api/comments';
 	import { getProject, getProjects, isArchived } from '$lib/api/projects';
 	import { pointChoices, pointsPatch, storyPointId } from '$lib/api/points';
 	import type { Attachment, HistoryEntry, Project } from '$lib/api/types';
@@ -289,6 +289,30 @@
 	 * copy replaces it as soon as the feed catches up — the refetch is only
 	 * allowed to replace it once the comment is actually in there.
 	 */
+	// Editing a past comment: click your own comment, change it, click away to save.
+	let editingCommentId: string | null = null;
+	let editCommentText = '';
+
+	function startCommentEdit(c: HistoryEntry) {
+		if (c.user.pk !== $auth.user?.id) return;
+		editingCommentId = c.id;
+		editCommentText = c.comment;
+	}
+
+	async function saveCommentEdit(c: HistoryEntry) {
+		const text = editCommentText.trim();
+		editingCommentId = null;
+		if (!text || text === c.comment.trim()) return;
+		const prev = c.comment;
+		comments = comments.map(x => x.id === c.id ? { ...x, comment: text } : x);
+		try {
+			await editStoryComment(fullStory.id, c.id, text);
+		} catch (err) {
+			comments = comments.map(x => x.id === c.id ? { ...x, comment: prev } : x);
+			commentError = 'Comment not saved: ' + (err as Error).message;
+		}
+	}
+
 	async function postComment() {
 		const text = newComment.trim();
 		if (!text || isPostingComment) return;
@@ -820,7 +844,26 @@
 										<span class="text-sm font-medium text-zinc-700">{comment.user.name}</span>
 										<span class="text-xs text-zinc-400">{formatCommentDate(comment.created_at)}</span>
 									</div>
-									<div class="text-sm text-zinc-700 whitespace-pre-wrap break-words">{comment.comment}</div>
+									{#if editingCommentId === comment.id}
+										<!-- svelte-ignore a11y-autofocus -->
+										<textarea
+											bind:value={editCommentText}
+											on:blur={() => saveCommentEdit(comment)}
+											on:keydown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); editCommentText = comment.comment; e.currentTarget.blur(); } }}
+											rows="4"
+											autofocus
+											class="w-full px-2 py-1 text-sm text-zinc-900 bg-zinc-50 border border-zinc-300 rounded resize-y focus:outline-none focus:ring-2 focus:ring-blue-500"
+										></textarea>
+									{:else if comment.user.pk === $auth.user?.id}
+										<button
+											type="button"
+											on:click={() => startCommentEdit(comment)}
+											title="Click to edit"
+											class="block w-full text-left text-sm text-zinc-700 whitespace-pre-wrap break-words rounded px-1 -mx-1 hover:bg-zinc-50 cursor-text"
+										>{comment.comment}</button>
+									{:else}
+										<div class="text-sm text-zinc-700 whitespace-pre-wrap break-words">{comment.comment}</div>
+									{/if}
 								</div>
 							</div>
 						{/each}
