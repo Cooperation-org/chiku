@@ -478,29 +478,6 @@
 					</div>
 				{/if}
 			</div>
-			<!-- Status — click to change -->
-			{#if isEditing('status')}
-				<select
-					value={fullStory.status}
-					on:change={saveStatus}
-					on:blur={() => editingField = null}
-					class="px-2 py-0.5 text-xs rounded border border-zinc-300 bg-zinc-50 text-zinc-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-					autofocus
-				>
-					{#each statuses.sort((a, b) => a.order - b.order) as status}
-						<option value={status.id}>{status.name}</option>
-					{/each}
-				</select>
-			{:else}
-				<button
-					on:click={() => startEdit('status')}
-					class="px-2 py-0.5 text-xs rounded font-medium cursor-pointer hover:ring-2 hover:ring-blue-300 transition-shadow"
-					style="background-color: {getStatusColor(fullStory.status)}30; color: {getStatusColor(fullStory.status)}"
-					title={$canEdit ? 'Click to change status' : undefined}
-				>
-					{getStatusName(fullStory.status)}
-				</button>
-			{/if}
 		</div>
 		{#if $canEdit}
 		<div class="flex items-center gap-1">
@@ -559,30 +536,30 @@
 
 			<!-- Meta row — each item is clickable -->
 			<div class="flex flex-wrap gap-4 text-sm">
-				<!-- Assignee -->
-				{#if isEditing('assignee')}
-					<select
-						value={fullStory.assigned_to ?? ''}
-						on:change={saveAssignee}
-						on:blur={() => editingField = null}
-						class="px-2 py-1 text-sm border border-zinc-300 rounded bg-zinc-50 text-zinc-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-						autofocus
-					>
+				<!-- Status, assignee, estimate, due date: one click changes each -->
+				<select
+					value={fullStory.status}
+					on:change={saveStatus}
+					disabled={!$canEdit}
+					aria-label="Status"
+					class="appearance-none bg-transparent cursor-pointer focus:outline-none disabled:cursor-default px-2 py-1 rounded font-medium hover:ring-2 hover:ring-blue-300 focus:ring-2 focus:ring-blue-500"
+					style="background-color: {getStatusColor(fullStory.status)}30; color: {getStatusColor(fullStory.status)}"
+				>
+					{#each [...statuses].sort((a, b) => a.order - b.order) as status}
+						<option value={status.id} style="color: #18181b">{status.name}</option>
+					{/each}
+				</select>
+
+				<label class="flex items-center gap-2 text-zinc-500 px-2 py-1 -mx-2 rounded hover:bg-zinc-50 focus-within:ring-2 focus-within:ring-blue-500" title="Assignee">
+					<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+					<select value={fullStory.assigned_to ?? ''} on:change={saveAssignee} disabled={!$canEdit} aria-label="Assignee"
+						class="appearance-none bg-transparent cursor-pointer focus:outline-none disabled:cursor-default {fullStory.assigned_to ? 'text-zinc-700' : 'text-zinc-400'}">
 						<option value="">Unassigned</option>
 						{#each projectMembers as member}
 							<option value={member.id}>{member.full_name || member.username}</option>
 						{/each}
 					</select>
-				{:else}
-					<button on:click={() => startEdit('assignee')} class="flex items-center gap-2 text-zinc-500 hover:bg-zinc-50 rounded px-2 py-1 -mx-2 transition-colors cursor-pointer" title={$canEdit ? 'Click to change assignee' : undefined}>
-						<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
-						{#if fullStory.assigned_to_extra_info}
-							<span class="text-zinc-700">{fullStory.assigned_to_extra_info.full_name_display}</span>
-						{:else}
-							<span class="text-zinc-400">Unassigned</span>
-						{/if}
-					</button>
-				{/if}
+				</label>
 
 				<!-- Creator (read-only — Taiga does not allow reassigning it) -->
 				{#if fullStory.owner_extra_info}
@@ -592,60 +569,37 @@
 					</div>
 				{/if}
 
-				<!-- Points -->
-				{#if isEditing('points') && project}
-					<select
-						value={currentPointId ?? ''}
-						on:change={savePoints}
-						on:blur={() => editingField = null}
-						class="px-2 py-1 text-sm border border-zinc-300 rounded bg-zinc-50 text-zinc-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-						autofocus
-					>
-						<option value="">No estimate</option>
-						{#each pointChoices(project) as point}
-							{#if point.value !== null}
-								<option value={point.id}>{point.name} points</option>
-							{/if}
-						{/each}
-					</select>
-				{:else if project}
-					<button on:click={() => startEdit('points')} class="flex items-center gap-2 text-zinc-500 hover:bg-zinc-50 rounded px-2 py-1 -mx-2 transition-colors cursor-pointer" title={$canEdit ? 'Click to estimate' : undefined}>
+				{#if project}
+					<label class="flex items-center gap-2 text-zinc-500 px-2 py-1 -mx-2 rounded hover:bg-zinc-50 focus-within:ring-2 focus-within:ring-blue-500" title="Estimate">
 						<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
-						{#if currentPointName}
-							<span class="text-blue-600 font-medium">{currentPointName} points</span>
-						{:else}
-							<span class="text-zinc-400">No estimate</span>
-						{/if}
-					</button>
+						<select value={currentPointId ?? ''} on:change={savePoints} disabled={!$canEdit} aria-label="Estimate"
+							class="appearance-none bg-transparent cursor-pointer focus:outline-none disabled:cursor-default {currentPointName ? 'text-blue-600 font-medium' : 'text-zinc-400'}">
+							<option value="">No estimate</option>
+							{#each pointChoices(project) as point}
+								{#if point.value !== null}
+									<option value={point.id}>{point.name} points</option>
+								{/if}
+							{/each}
+						</select>
+					</label>
 				{:else if fullStory.total_points !== null}
 					<div class="flex items-center gap-2 text-zinc-500 px-2 py-1">
-						<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
 						<span class="text-blue-600 font-medium">{fullStory.total_points} points</span>
 					</div>
 				{/if}
 
-				<!-- Due date -->
-				{#if isEditing('due_date')}
-					<div class="flex items-center gap-2">
-						<input
-							type="date"
-							bind:value={editDueDate}
-							on:blur={saveDueDate}
-							on:keydown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { editingField = null; } }}
-							class="px-2 py-1 text-sm border border-zinc-300 rounded bg-zinc-50 text-zinc-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-							autofocus
-						/>
-					</div>
-				{:else}
-					<button on:click={() => startEdit('due_date')} class="flex items-center gap-2 hover:bg-zinc-50 rounded px-2 py-1 -mx-2 transition-colors cursor-pointer {fullStory.due_date_status === 'past_due' ? 'text-red-600' : fullStory.due_date_status === 'near' ? 'text-amber-600' : 'text-zinc-500'}" title={$canEdit ? 'Click to set due date' : undefined}>
-						<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-						{#if fullStory.due_date}
-							<span class="font-medium">Due {new Date(fullStory.due_date + 'T00:00:00').toLocaleDateString()}</span>
-						{:else}
-							<span class="text-zinc-400">{$canEdit ? 'Set due date' : 'No due date'}</span>
-						{/if}
-					</button>
-				{/if}
+				<label class="flex items-center gap-2 text-zinc-500 px-2 py-1 -mx-2 rounded hover:bg-zinc-50 focus-within:ring-2 focus-within:ring-blue-500 {fullStory.due_date_status === 'past_due' ? 'text-red-600' : fullStory.due_date_status === 'near' ? 'text-amber-600' : ''}" title="Due date">
+					<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+					<input
+						type="date"
+						value={fullStory.due_date || ''}
+						on:click={(e) => e.currentTarget.showPicker?.()}
+						on:change={(e) => saveField('due_date', { due_date: e.currentTarget.value || null })}
+						disabled={!$canEdit}
+						aria-label="Due date"
+						class="bg-transparent cursor-pointer focus:outline-none disabled:cursor-default {fullStory.due_date ? 'font-medium' : 'text-zinc-400'}"
+					/>
+				</label>
 
 				{#if fullStory.milestone_name}
 					<div class="flex items-center gap-2 text-zinc-500 px-2 py-1">
