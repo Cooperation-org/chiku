@@ -27,10 +27,14 @@ interface RequestOptions extends RequestInit {
 	_isRetry?: boolean;
 }
 
+type RefreshResult = 'refreshed' | 'expired' | 'unreachable';
+
 class TaigaClient {
 	private token: string | null = null;
 	private refreshToken: string | null = null;
-	private refreshPromise: Promise<boolean> | null = null;
+	private refreshPromise: Promise<RefreshResult> | null = null;
+	/** True once this page is on its way to sign-in. */
+	private leaving = false;
 	/** The app's login page, with the base path it is served under (set by the layout). */
 	loginPath = '/login';
 
@@ -38,6 +42,10 @@ class TaigaClient {
 		if (typeof window !== 'undefined') {
 			this.token = localStorage.getItem('taiga_token');
 			this.refreshToken = localStorage.getItem('taiga_refresh_token');
+			// Back button to a page kept in memory: it may need to sign in again.
+			window.addEventListener('pageshow', (event) => {
+				if (event.persisted) this.leaving = false;
+			});
 		}
 	}
 
@@ -64,46 +72,69 @@ class TaigaClient {
 		}
 	}
 
-	private async tryRefreshToken(): Promise<boolean> {
-		// If already refreshing, wait for that to complete
-		if (this.refreshPromise) {
-			return this.refreshPromise;
-		}
+	/** Take up tokens another tab has saved since this one last looked. */
+	private readStoredTokens() {
+		if (typeof window === 'undefined') return;
+		this.token = localStorage.getItem('taiga_token');
+		this.refreshToken = localStorage.getItem('taiga_refresh_token');
+	}
 
-		if (!this.refreshToken) {
-			return false;
-		}
-
-		this.refreshPromise = (async () => {
-			try {
-				const response = await fetch(`${API_BASE}/auth/refresh`, {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ refresh: this.refreshToken })
-				});
-
-				if (!response.ok) {
-					this.clearToken();
-					return false;
-				}
-
-				const data = await response.json();
-				if (data.auth_token) {
-					this.setToken(data.auth_token);
-					// Taiga may rotate the refresh token; keep the new one.
-					if (data.refresh) this.setRefreshToken(data.refresh);
-					return true;
-				}
-				return false;
-			} catch {
-				this.clearToken();
-				return false;
-			} finally {
+	/**
+	 * Get a new access token after `sent` was refused.
+	 * Taiga accepts each refresh token once, so tabs take turns: a tab that finds
+	 * the stored token already replaced uses that one.
+	 *  - 'refreshed': retry the request
+	 *  - 'expired': Taiga refused the refresh token; the person must sign in
+	 *  - 'unreachable': no answer from Taiga; the tokens are kept
+	 */
+	private refresh(sent: string): Promise<RefreshResult> {
+		if (!this.refreshPromise) {
+			const run = () => this.refreshInTurn(sent);
+			const turn =
+				typeof navigator !== 'undefined' && navigator.locks
+					? navigator.locks.request('taiga_token_refresh', run)
+					: run();
+			this.refreshPromise = Promise.resolve(turn).finally(() => {
 				this.refreshPromise = null;
-			}
-		})();
-
+			});
+		}
 		return this.refreshPromise;
+	}
+
+	private async refreshInTurn(sent: string): Promise<RefreshResult> {
+		this.readStoredTokens();
+		if (this.token && this.token !== sent) return 'refreshed';
+		if (!this.refreshToken) return 'expired';
+
+		let response: Response;
+		try {
+			response = await fetch(`${API_BASE}/auth/refresh`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ refresh: this.refreshToken })
+			});
+		} catch {
+			return 'unreachable';
+		}
+		if (response.status === 400 || response.status === 401 || response.status === 403) {
+			return 'expired';
+		}
+		const data = response.ok ? await response.json().catch(() => null) : null;
+		if (!data?.auth_token) return 'unreachable';
+
+		this.setToken(data.auth_token);
+		// Taiga replaces the refresh token each time; keep the new one.
+		if (data.refresh) this.setRefreshToken(data.refresh);
+		return 'refreshed';
+	}
+
+	/** The session is over: sign in again, once per page, and come back here. */
+	private leaveToSignIn() {
+		if (typeof window === 'undefined' || this.leaving) return;
+		this.leaving = true;
+		this.clearToken();
+		localStorage.removeItem('taiga_user');
+		signInAgain(window.location.pathname + window.location.search, this.loginPath);
 	}
 
 	private async request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
@@ -143,8 +174,11 @@ class TaigaClient {
 			...(options.headers || {})
 		};
 
-		if (this.token) {
-			(headers as Record<string, string>)['Authorization'] = `Bearer ${this.token}`;
+		const before = this.token;
+		this.readStoredTokens();
+		const sent = this.token;
+		if (sent) {
+			(headers as Record<string, string>)['Authorization'] = `Bearer ${sent}`;
 		}
 
 		const response = await fetch(url, {
@@ -154,17 +188,15 @@ class TaigaClient {
 
 		// Handle 401 on a signed-in request: refresh and retry once; if the
 		// session is gone, sign in again and come back to this same page.
-		if (response.status === 401 && !_isRetry && this.token) {
-			const refreshed = await this.tryRefreshToken();
-			if (refreshed) {
+		if (response.status === 401 && !_isRetry && sent) {
+			const result = await this.refresh(sent);
+			if (result === 'refreshed') {
 				return this.request<T>(endpoint, { ...options, _isRetry: true });
 			}
-			this.clearToken();
-			if (typeof window !== 'undefined') {
-				localStorage.removeItem('taiga_user');
-				const here = window.location.pathname + window.location.search;
-				signInAgain(here, this.loginPath);
-			}
+			if (result === 'expired') this.leaveToSignIn();
+		} else if (response.status === 401 && before && !sent) {
+			// Signed out in another tab.
+			this.leaveToSignIn();
 		}
 
 		if (!response.ok) {
